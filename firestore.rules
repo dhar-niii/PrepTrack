@@ -1,0 +1,426 @@
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -------------------------
+    // Helper functions
+    // -------------------------
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function claimRole() {
+      return isSignedIn() && request.auth.token.role != null
+        ? request.auth.token.role
+        : null;
+    }
+
+    function isAdmin() {
+      return claimRole() == 'admin';
+    }
+
+    function isTeacher() {
+      return claimRole() == 'teacher'
+        && request.auth.token.instituteId != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function fieldUnchanged(field) {
+      return (!(field in resource.data) && !(field in request.resource.data))
+        || (
+          field in resource.data
+          && field in request.resource.data
+          && request.resource.data[field] == resource.data[field]
+        );
+    }
+
+    function teacherCanReadStudent(studentUid) {
+      return isTeacher()
+        && exists(
+          /databases/$(database)/documents/teacherStudentAccess/$(request.auth.uid + '_' + studentUid)
+        )
+        && get(
+          /databases/$(database)/documents/teacherStudentAccess/$(request.auth.uid + '_' + studentUid)
+        ).data.instituteId == request.auth.token.instituteId;
+    }
+
+    function hasActiveParentLink(studentUid) {
+      return isSignedIn()
+        && exists(
+          /databases/$(database)/documents/parentLinks/$(studentUid + '_' + request.auth.uid)
+        )
+        && get(
+          /databases/$(database)/documents/parentLinks/$(studentUid + '_' + request.auth.uid)
+        ).data.active == true;
+    }
+
+    function parentPermitted(studentUid, permissionField) {
+      return hasActiveParentLink(studentUid)
+        && exists(
+          /databases/$(database)/documents/students/$(studentUid)/sharingSettings/parents
+        )
+        && get(
+          /databases/$(database)/documents/students/$(studentUid)/sharingSettings/parents
+        ).data[permissionField] == true;
+    }
+
+    function validParentRedemption(inviteCode, studentUid) {
+      let invitePath =
+        /databases/$(database)/documents/parentInvites/$(inviteCode);
+
+      return existsAfter(invitePath)
+        && getAfter(invitePath).data.studentUid == studentUid
+        && getAfter(invitePath).data.used == true
+        && getAfter(invitePath).data.redeemedBy == request.auth.uid
+        && getAfter(invitePath).data.expiresAt > request.time;
+    }
+
+    // -------------------------
+    // User profiles
+    // -------------------------
+
+    match /users/{uid} {
+      allow read: if isOwner(uid)
+        || isAdmin()
+        || teacherCanReadStudent(uid);
+
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.role in ['student', 'parent']
+        && request.resource.data.instituteId == null
+        && request.resource.data.batchIds is list
+        && request.resource.data.batchIds.size() == 0;
+
+      allow update: if isAdmin() || (
+        isOwner(uid)
+        && fieldUnchanged('uid')
+        && fieldUnchanged('role')
+        && fieldUnchanged('instituteId')
+        && fieldUnchanged('batchIds')
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // -------------------------
+    // Student profiles and data
+    // -------------------------
+
+    match /students/{studentUid} {
+
+      allow read: if isOwner(studentUid)
+        || isAdmin()
+        || teacherCanReadStudent(studentUid)
+        || hasActiveParentLink(studentUid);
+
+      allow create: if isOwner(studentUid)
+        && request.resource.data.uid == studentUid
+        && request.resource.data.instituteId == null
+        && request.resource.data.batchIds is list
+        && request.resource.data.batchIds.size() == 0;
+
+      allow update: if isOwner(studentUid)
+        && fieldUnchanged('uid')
+        && fieldUnchanged('instituteId')
+        && fieldUnchanged('batchIds');
+
+      allow delete: if isAdmin();
+
+      // Parent sharing settings
+      match /sharingSettings/{docId} {
+        allow read: if isOwner(studentUid)
+          || isAdmin()
+          || hasActiveParentLink(studentUid);
+
+        allow write: if isOwner(studentUid);
+      }
+
+      // Syllabus progress
+      match /syllabusProgress/{chapterId} {
+        allow read: if isOwner(studentUid)
+          || isAdmin()
+          || teacherCanReadStudent(studentUid)
+          || parentPermitted(studentUid, 'shareSyllabusProgress');
+
+        allow write: if isOwner(studentUid);
+      }
+
+      // Custom chapters
+      match /customChapters/{chapterId} {
+        allow read: if isOwner(studentUid)
+          || isAdmin()
+          || teacherCanReadStudent(studentUid)
+          || parentPermitted(studentUid, 'shareSyllabusProgress');
+
+        allow write: if isOwner(studentUid);
+      }
+
+      // Mock tests
+      match /mockTests/{testId} {
+        allow read: if isOwner(studentUid)
+          || isAdmin()
+          || teacherCanReadStudent(studentUid)
+          || parentPermitted(studentUid, 'shareMockScores');
+
+        allow write: if isOwner(studentUid);
+      }
+
+      // Mock test attempts
+      match /mockAttempts/{attemptId} {
+        allow read: if isOwner(studentUid)
+          || isAdmin()
+          || teacherCanReadStudent(studentUid)
+          || parentPermitted(studentUid, 'shareMockScores');
+
+        allow write: if isOwner(studentUid);
+      }
+
+      // Study sessions
+      match /studySessions/{sessionId} {
+        allow read: if isOwner(studentUid)
+          || isAdmin()
+          || teacherCanReadStudent(studentUid)
+          || parentPermitted(studentUid, 'shareStudyHours');
+
+        allow write: if isOwner(studentUid);
+      }
+
+      // Study planner tasks
+      match /tasks/{taskId} {
+        allow read: if isOwner(studentUid)
+          || isAdmin()
+          || teacherCanReadStudent(studentUid)
+          || parentPermitted(studentUid, 'shareTasksAndRevisions');
+
+        allow write: if isOwner(studentUid);
+      }
+
+      // Revisions
+      match /revisions/{revisionId} {
+        allow read: if isOwner(studentUid)
+          || isAdmin()
+          || teacherCanReadStudent(studentUid)
+          || parentPermitted(studentUid, 'shareTasksAndRevisions');
+
+        allow write: if isOwner(studentUid);
+      }
+
+      // Error logs
+      match /errorLogs/{errorId} {
+        allow read: if isOwner(studentUid)
+          || isAdmin()
+          || teacherCanReadStudent(studentUid)
+          || parentPermitted(studentUid, 'shareErrorLogs');
+
+        allow write: if isOwner(studentUid);
+      }
+
+      // PYQ logs
+      match /pyqLogs/{pyqId} {
+        allow read: if isOwner(studentUid)
+          || isAdmin()
+          || teacherCanReadStudent(studentUid);
+
+        allow write: if isOwner(studentUid);
+      }
+
+      // PYQ attempts
+      match /pyqAttempts/{attemptId} {
+        allow read: if isOwner(studentUid)
+          || isAdmin()
+          || teacherCanReadStudent(studentUid);
+
+        allow write: if isOwner(studentUid);
+      }
+
+      // Custom questions
+      match /customQuestions/{questionId} {
+        allow read: if isOwner(studentUid)
+          || isAdmin()
+          || teacherCanReadStudent(studentUid);
+
+        allow write: if isOwner(studentUid);
+      }
+
+      // DPP attempts
+      match /dppAttempts/{attemptId} {
+        allow read: if isOwner(studentUid)
+          || isAdmin()
+          || teacherCanReadStudent(studentUid);
+
+        allow write: if isOwner(studentUid);
+      }
+
+      // Notes
+      match /notes/{noteId} {
+        allow read, write: if isOwner(studentUid);
+      }
+    }
+
+    // -------------------------
+    // Institutes and batches
+    // -------------------------
+
+    match /institutes/{instituteId} {
+      allow read: if isAdmin()
+        || (isTeacher()
+          && request.auth.token.instituteId == instituteId);
+
+      allow write: if isAdmin();
+
+      match /teachers/{teacherUid} {
+        allow read: if isAdmin()
+          || (isTeacher()
+            && request.auth.token.instituteId == instituteId);
+
+        allow write: if isAdmin();
+      }
+
+      match /batches/{batchId} {
+        allow read: if isAdmin()
+          || (
+            isTeacher()
+            && request.auth.token.instituteId == instituteId
+            && request.auth.uid in resource.data.teacherUids
+          );
+
+        allow write: if isAdmin();
+
+        match /announcements/{announcementId} {
+          allow read: if isAdmin()
+            || (
+              isTeacher()
+              && request.auth.token.instituteId == instituteId
+              && request.auth.uid in get(
+                /databases/$(database)/documents/institutes/$(instituteId)/batches/$(batchId)
+              ).data.teacherUids
+            )
+            || (
+              isSignedIn()
+              && request.auth.uid in get(
+                /databases/$(database)/documents/institutes/$(instituteId)/batches/$(batchId)
+              ).data.studentUids
+            );
+
+          allow create, update, delete: if isAdmin()
+            || (
+              isTeacher()
+              && request.auth.token.instituteId == instituteId
+              && request.auth.uid in get(
+                /databases/$(database)/documents/institutes/$(instituteId)/batches/$(batchId)
+              ).data.teacherUids
+            );
+        }
+      }
+    }
+
+    // -------------------------
+    // Teacher-student access
+    // Server-managed records
+    // -------------------------
+
+    match /teacherStudentAccess/{accessId} {
+      allow read: if isAdmin()
+        || (isTeacher()
+          && resource.data.teacherUid == request.auth.uid);
+
+      allow write: if false;
+    }
+
+    // -------------------------
+    // Parent invitations
+    // -------------------------
+
+    match /parentInvites/{inviteCode} {
+
+      allow get: if isSignedIn();
+
+      allow list: if isAdmin()
+        || (isSignedIn()
+          && resource.data.studentUid == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.studentUid == request.auth.uid
+        && request.resource.data.used == false
+        && request.resource.data.code == inviteCode
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt > request.time;
+
+      // Student owner can manage their invite.
+      // A parent can redeem it only through a matching atomic link creation.
+      allow update: if (
+        isSignedIn()
+        && resource.data.studentUid == request.auth.uid
+        && request.resource.data.studentUid == resource.data.studentUid
+        && request.resource.data.code == resource.data.code
+      ) || (
+        isSignedIn()
+        && resource.data.used == false
+        && resource.data.studentUid != request.auth.uid
+        && request.resource.data.used == true
+        && request.resource.data.redeemedBy == request.auth.uid
+        && fieldUnchanged('studentUid')
+        && fieldUnchanged('code')
+        && fieldUnchanged('expiresAt')
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['used', 'redeemedBy', 'redeemedAt'])
+        && request.resource.data.expiresAt > request.time
+        && existsAfter(
+          /databases/$(database)/documents/parentLinks/$(resource.data.studentUid + '_' + request.auth.uid)
+        )
+        && getAfter(
+          /databases/$(database)/documents/parentLinks/$(resource.data.studentUid + '_' + request.auth.uid)
+        ).data.inviteCode == inviteCode
+      );
+
+      allow delete: if isSignedIn()
+        && resource.data.studentUid == request.auth.uid;
+    }
+
+    // -------------------------
+    // Verified parent-student links
+    // -------------------------
+
+    match /parentLinks/{linkId} {
+
+      allow read: if isAdmin()
+        || (
+          isSignedIn()
+          && (
+            resource.data.studentUid == request.auth.uid
+            || resource.data.parentUid == request.auth.uid
+          )
+        );
+
+      allow create: if isAdmin() || (
+        isSignedIn()
+        && request.resource.data.parentUid == request.auth.uid
+        && request.resource.data.studentUid != request.auth.uid
+        && request.resource.data.active == true
+        && linkId == request.resource.data.studentUid + '_' + request.auth.uid
+        && request.resource.data.inviteCode is string
+        && validParentRedemption(
+          request.resource.data.inviteCode,
+          request.resource.data.studentUid
+        )
+      );
+
+      allow update: if isSignedIn()
+        && resource.data.studentUid == request.auth.uid
+        && fieldUnchanged('studentUid')
+        && fieldUnchanged('parentUid');
+
+      allow delete: if isAdmin()
+        || (
+          isSignedIn()
+          && resource.data.studentUid == request.auth.uid
+        );
+    }
+  }
+}

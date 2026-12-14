@@ -1,0 +1,13 @@
+{
+  "name": "preptrack-functions",
+  "description": "Server-side role provisioning, institute batch assignment, and parent invite redemption for PrepTrack",
+  "main": "index.js",
+  "type": "module",
+  "engines": {
+    "node": "22"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.0.0"
+  }
+}

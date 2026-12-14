@@ -1,0 +1,120 @@
+.exam-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.exam-card {
+  padding: 20px 22px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  transition: border-color var(--transition-fast),
+    background-color var(--transition-fast),
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.exam-card:hover {
+  background-color: var(--bg-card-hover);
+  border-color: var(--border-strong);
+  transform: translateY(-2px);
+}
+
+.exam-card.is-active {
+  border-color: var(--accent-primary);
+  background: linear-gradient(
+    180deg,
+    rgba(168, 85, 247, 0.14),
+    rgba(23, 23, 34, 0.96)
+  );
+  box-shadow: var(--shadow-glow);
+}
+
+.exam-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.exam-icon-box {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  display: grid;
+  place-items: center;
+  background-color: var(--bg-elevated);
+  color: #d8b4fe;
+  border: 1px solid var(--border-subtle);
+}
+
+.exam-card.is-active .exam-icon-box {
+  background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.exam-card-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.exam-track-badge {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+}
+
+.exam-selected-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #d8b4fe;
+}
+
+.exam-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.exam-card-title {
+  font-size: 1.08rem;
+  font-weight: 700;
+}
+
+.exam-card-subtitle {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.exam-subject-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.subject-chip {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  background-color: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-subtle);
+}
+
+@media (max-width: 720px) {
+  .exam-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,50 @@
+/*
+ * Global design tokens for PrepTrack.
+ * Keeping colors, spacing, and shadows in one place makes it easy
+ * to maintain a consistent dark theme across every component.
+ */
+:root {
+  /* Core Theme Colors */
+  --bg-app: #0b0b12;
+  --bg-card: #171722;
+  --bg-card-hover: #1e1e2d;
+  --bg-elevated: #222233;
+  --bg-input: #12121b;
+
+  /* Accent Colors */
+  --accent-primary: #a855f7;
+  --accent-secondary: #7c3aed;
+  --accent-soft: rgba(168, 85, 247, 0.14);
+  --accent-border: rgba(168, 85, 247, 0.35);
+
+  /* Text Colors */
+  --text-primary: #f9fafb;
+  --text-secondary: #9ca3af;
+  --text-muted: #6b7280;
+
+  /* Borders & Dividers */
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+
+  /* Semantic Status Colors */
+  --status-success: #22c55e;
+  --status-warning: #f59e0b;
+  --status-info: #38bdf8;
+  --status-danger: #ef4444;
+
+  /* Layout Dimensions */
+  --sidebar-width: 264px;
+  --topbar-height: 70px;
+
+  /* Radii & Shadows */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 9999px;
+  --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.32);
+  --shadow-glow: 0 0 24px rgba(168, 85, 247, 0.18);
+
+  /* Transitions */
+  --transition-fast: 150ms ease;
+  --transition-normal: 220ms ease;
+}
